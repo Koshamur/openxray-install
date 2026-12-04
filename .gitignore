@@ -1,68 +1,36 @@
-# Prerequisites
-*.d
+dist/*
+!dist/release/
+dist/release/*
+!dist/release/README.md
+!dist/release/SHA256SUMS
+!dist/release/LICENSE
+!dist/release/LICENSE-OpenXRay.txt
+.cache/
 
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
+# Native packages 
+*.deb
+*.rpm
+*.apk
+*.pkg.tar.*
+*.AppImage
 
-# Precompiled Headers
-*.gch
-*.pch
-
-# Linker files
-*.ilk
-
-# Debugger Files
-*.pdb
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-*.so.*
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
-*.exe
-*.out
-*.app
-
-# Build directories
-[Bb]uild/
-[Bb]uild-*/
+# CMake output 
+build/
+build-*/
 cmake-build-*/
-
-# CMake generated files
 CMakeFiles/
 CMakeCache.txt
-cmake_install.cmake
-Makefile
-install_manifest.txt
 compile_commands.json
+*.o
+*.so
+*.a
 
-# Temporary files
-*.tmp
+# Logs files
 *.log
-*.bak
+*.tmp
 *.swp
-
-# vcpkg
-vcpkg_installed/
-
-# debug information files
-*.dwo
-
-# test output & cache
-Testing/
-.cache/
+*.part
+*~
+.DS_Store
+.idea/
+.vscode/
