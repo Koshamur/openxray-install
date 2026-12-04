@@ -1,9 +1,4 @@
-# shellcheck shell=sh disable=SC2034
-# User-level desktop integration: launcher, menu entry, icon, config.
-#
-# Everything here is reversible and lives under XDG directories.  Existing
-# files that this installer did not create are never overwritten.
-
+# --------------------------------------------------------------------
 integration_launcher_path() {
     printf '%s/launcher\n' "$XDG_BIN_HOME"
 }

@@ -1,12 +1,3 @@
-# shellcheck shell=sh disable=SC2034
-# Common helpers for setup. POSIX sh only.
-#
-# Nothing in this file may assume bash, arrays, [[ ]], local, or GNU-only
-# command line options.  The installer is expected to run under dash,
-# busybox ash, ksh and bash.
-
-# ---------------------------------------------------------------------------
-# Exit codes.  These are part of the public interface.
 # ---------------------------------------------------------------------------
 EX_OK=0
 EX_ERROR=1

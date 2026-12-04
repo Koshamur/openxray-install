@@ -1,13 +1,4 @@
-# shellcheck shell=sh
-# Persistent state.  The file is intentionally line-oriented instead of being
-# sourced as shell code: paths may contain spaces, quotes, '$' and '!'.
-#
-# Format:
-#   key=value
-#   key=value
-#
-# Repeated keys are allowed and are used for lists (resource links, files).
-
+# --------------------------------------------------------------------
 state_file() {
     printf '%s\n' "$(oxr_state_path)"
 }

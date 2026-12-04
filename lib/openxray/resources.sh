@@ -1,13 +1,4 @@
-# shellcheck shell=sh disable=SC2034
-# Game resource discovery and non-destructive placement.
-#
-# OpenXRay expects the licensed game directories here:
-#   $XDG_DATA_HOME/GSC Game World/S.T.A.L.K.E.R. - Call of Pripyat/
-#   $XDG_DATA_HOME/GSC Game World/S.T.A.L.K.E.R. - Clear Sky/
-#
-# The installer never downloads game data.  It only links or copies a
-# directory that the user already owns.
-
+# --------------------------------------------------------------------
 REQUIRED_DIRS='levels localization mp patches resources'
 
 resources_game_init() {

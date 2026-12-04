@@ -1,22 +1,4 @@
-# shellcheck shell=sh disable=SC2034
-# Prebuilt engine packages and native package-manager integration.
-#
-# Links to the packages live in openxray-packages.tsv next to this file.
-# The installer detects the system and picks the matching row by itself.
-#
-# Manifest format (pipe-separated, one package per line):
-#
-#   id|version|arch|format|file|sha256|package
-#
-# id      distribution ID, ID_LIKE token, family (debian, fedora, suse,
-#         arch, alpine) or "any"
-# version VERSION_ID, codename, "rolling" or "*"
-# arch    uname -m family, amd64/arm64 alias or "*"
-# format  deb, rpm, pkg.tar.zst, apk
-# file    full package URL or a path relative to this manifest
-# sha256  checksum of the asset; "-" disables verification
-# package installed package name used by the system package manager
-
+# --------------------------------------------------------------------
 PACKAGE_CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/openxray/packages
 
 PACKAGE_MANIFEST=''

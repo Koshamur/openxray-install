@@ -1,7 +1,4 @@
-# shellcheck shell=sh disable=SC2034
-# Platform detection.  The installer deliberately keys most decisions off
-# available commands and writable paths, not just /etc/os-release.
-
+# --------------------------------------------------------------------
 platform_read_os_release() {
     OS_ID=''
     OS_ID_LIKE=''
