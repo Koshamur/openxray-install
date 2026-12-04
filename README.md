@@ -249,12 +249,7 @@ setup --uninstall
 
 ## Документация
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство проекта и поток
-  установки.
-- [docs/SUPPORT-MATRIX.md](docs/SUPPORT-MATRIX.md) — дистрибутивы, форматы и
-  ограничения.
-- [docs/PACKAGES.md](docs/PACKAGES.md) — список пакетов и требования к ним.
-- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — диагностика ошибок.
+- [docs/Error_correction.md](docs/Error_correction.md) — диагностика ошибок.
 
 ## Лицензия
 
