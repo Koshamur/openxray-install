@@ -1,31 +1,11 @@
-# Готовые пакеты движка OpenXRay.
-#
-# Ссылки на пакеты вставляются в этот файл. setup сам определяет
-# дистрибутив, версию, архитектуру и формат пакета, поэтому пользователю
-# ничего указывать не нужно.
-#
-# Формат строки:
-#
-#   id|version|arch|format|file|sha256|package
-#
-# id       ID дистрибутива, токен ID_LIKE, семейство (debian, fedora,
-#          suse, arch, alpine) или any
-# version  VERSION_ID, кодовое имя, rolling или *
-# arch     x86_64, amd64, aarch64, arm64, * и т. п.
-# format   deb, rpm, pkg.tar.zst или apk
-# file     полный URL пакета или путь относительно этого файла
-# sha256   контрольная сумма пакета; - отключает проверку
-# package  имя установленного пакета для удаления через менеджер
-#
-# Для каждого дистрибутива и версии добавляется своя строка. Более точное
-# совпадение по id, version и arch имеет приоритет.
-
+# Ссылки на готовые пакеты 
 # Строки пакетов:
-ubuntu|*|amd64|deb|https://https://github.com/Koshamur/openxray-install/releases/download/untagged-89d5d4c5d68e2387abe8/openxray_1.6.02_ubuntu22.04_amd64.deb|ab7825e1c4a2ad531dc7070ee22765956421f216ff988992d41780c91c66352e|openxray
-debian|*|amd64|deb|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray_1.6.02_debian12_amd64.deb|2877283c53b71b411b1180a4f0f4af0ba5ebb6fbb46c005ae86e8c021a86dfd4|openxray
-fedora|*|x86_64|rpm|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
-rhel|9|x86_64|rpm|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
-rhel|10|x86_64|rpm|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
-suse|*|x86_64|rpm|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
-arch|rolling|x86_64|pkg.tar.zst|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray-1.6.02-1-x86_64.pkg.tar.zst|6014694cc88af71eaa2c81240994d9d32137c9fdd331c1d1c5723e7e1c82c883|openxray
-alpine|*|x86_64|apk|https://github.com/OWNER/REPO/releases/download/v1.6.02/openxray-1.6.02-r0.apk|57d7916fcb113cf5fcbea4d5d62aec78787cea0ca40ea426f3c37a3fa46d8a9c|openxray
+
+ubuntu|*|amd64|deb|https://https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray_1.6.02_ubuntu22.04_amd64.deb|ab7825e1c4a2ad531dc7070ee22765956421f216ff988992d41780c91c66352e|openxray
+debian|*|amd64|deb|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray_1.6.02_debian12_amd64.deb|2877283c53b71b411b1180a4f0f4af0ba5ebb6fbb46c005ae86e8c021a86dfd4|openxray
+fedora|*|x86_64|rpm|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
+rhel|9|x86_64|rpm|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
+rhel|10|x86_64|rpm|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
+suse|*|x86_64|rpm|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray-1.6.02-1.el9.x86_64.rpm|68cc4543176eb7c677402f2f52a3878a9feb447891ccb95826ce77a782dc4f97|openxray
+arch|rolling|x86_64|pkg.tar.zst|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray-1.6.02-1-x86_64.pkg.tar.zst|6014694cc88af71eaa2c81240994d9d32137c9fdd331c1d1c5723e7e1c82c883|openxray
+alpine|*|x86_64|apk|https://github.com/Koshamur/openxray-install/releases/download/v1.6.02/openxray-1.6.02-r0.apk|57d7916fcb113cf5fcbea4d5d62aec78787cea0ca40ea426f3c37a3fa46d8a9c|openxray
