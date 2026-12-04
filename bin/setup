@@ -1,0 +1,498 @@
+#!/bin/sh
+# shellcheck shell=sh disable=SC1090,SC1091,SC2034,SC2153
+# setup - install the OpenXRay engine and connect licensed game data.
+#
+# The script never downloads or distributes game resources.  You must own a
+# licensed copy of S.T.A.L.K.E.R. - Call of Pripyat or Clear Sky.
+
+set -u
+
+SETUP_VERSION='1.0.0'
+
+# ---------------------------------------------------------------------------
+# Locate the project libraries.  Works from the source checkout and from an
+# installed prefix (<prefix>/bin + <prefix>/share/openxray/lib/openxray).
+# ---------------------------------------------------------------------------
+case "$0" in
+    */*) _oxr_self=$0 ;;
+    *) _oxr_self=$(command -v "$0" 2>/dev/null || printf '%s' "$0") ;;
+esac
+case "$_oxr_self" in
+    */*) OXR_SELF_DIR=$(CDPATH='' cd -P -- "${_oxr_self%/*}" 2>/dev/null && pwd -P) || OXR_SELF_DIR='.' ;;
+    *) OXR_SELF_DIR=$(pwd -P) ;;
+esac
+
+OXR_LIB_DIR=''
+for _oxr_lib_candidate in \
+    "$OXR_SELF_DIR/../lib/openxray" \
+    "$OXR_SELF_DIR/lib/openxray" \
+    "$OXR_SELF_DIR/../share/openxray/lib/openxray" \
+    "$OXR_SELF_DIR/../share/openxray/lib" \
+    "/usr/local/share/openxray/lib/openxray" \
+    "/usr/share/openxray/lib/openxray"
+do
+    if [ -f "$_oxr_lib_candidate/common.sh" ]; then
+        OXR_LIB_DIR=$_oxr_lib_candidate
+        break
+    fi
+done
+if [ -z "$OXR_LIB_DIR" ]; then
+    printf '%s\n' "setup: не найден каталог lib/openxray." >&2
+    printf '%s\n' "Запустите install.sh или запускайте скрипт из каталога проекта." >&2
+    exit 1
+fi
+
+. "$OXR_LIB_DIR/common.sh"
+for _oxr_lib in state platform resources engine integration packages source packagebuild; do
+    . "$OXR_LIB_DIR/$_oxr_lib.sh"
+done
+
+# Option parsing can fail before platform detection, and oxr_usage_error()
+# needs the colour variables to be initialised.
+oxr_color_init
+
+LAUNCHER_SRC=''
+for _oxr_launcher_candidate in \
+    "$OXR_SELF_DIR/launcher" \
+    "$OXR_SELF_DIR/../bin/launcher"
+do
+    if [ -f "$_oxr_launcher_candidate" ]; then
+        LAUNCHER_SRC=$_oxr_launcher_candidate
+        break
+    fi
+done
+ICON_SRC=''
+for _oxr_icon_candidate in \
+    "$OXR_SELF_DIR/../share/openxray/openxray.svg" \
+    "$OXR_SELF_DIR/openxray.svg"
+do
+    if [ -f "$_oxr_icon_candidate" ]; then
+        ICON_SRC=$_oxr_icon_candidate
+        break
+    fi
+done
+
+# ---------------------------------------------------------------------------
+# Defaults and command line
+# ---------------------------------------------------------------------------
+GAME='cop'
+GAME_EXPLICIT=0
+RES_MODE='symlink'
+PREFERRED_LANGUAGE=''
+ASSUME_YES=0
+DRY_RUN=0
+OXR_VERBOSE=0
+ALLOW_ROOT=${OPENXRAY_ALLOW_ROOT:-0}
+REINSTALL_ENGINE=0
+MODE='install'
+ENGINE_METHOD='auto'
+BUILD_FROM_SOURCE=${OPENXRAY_BUILD:-0}
+ENGINE_BIN_OVERRIDE=${OPENXRAY_ENGINE:-}
+RES_SOURCE_OVERRIDE=${OPENXRAY_RESOURCES:-}
+PREFIX_EXPLICIT=0
+SOURCE_DIR_EXPLICIT=0
+BUILD_DIR_EXPLICIT=0
+[ -n "${OPENXRAY_PREFIX:-}" ] && PREFIX_EXPLICIT=1
+[ -n "${OPENXRAY_SOURCE_DIR:-}" ] && SOURCE_DIR_EXPLICIT=1
+[ -n "${OPENXRAY_BUILD_DIR:-}" ] && BUILD_DIR_EXPLICIT=1
+if [ "$BUILD_FROM_SOURCE" = "1" ]; then
+    ENGINE_METHOD='source'
+fi
+
+setup_usage() {
+    cat <<'EOF'
+setup - установка движка OpenXRay и подключение ресурсов лицензионной игры
+
+Использование:
+  setup [опции]
+
+Игра:
+  --game cop|cs              Call of Pripyat (по умолчанию) или Clear Sky
+
+Движок:
+  --build                    собрать пакет движка из исходников xray-16
+  --reinstall                переустановить движок
+
+Ресурсы:
+  --resources PATH           каталог лицензионной игры с levels,
+                             localization, mp, patches, resources
+
+Режим:
+  --uninstall                удалить установленное этим скриптом
+
+Общие:
+  -y, --yes                  не задавать вопросов
+  -v                         подробный вывод
+  --version                  версия установщика
+  -h, --help                 эта справка
+
+По умолчанию setup сам определяет дистрибутив, выбирает готовый пакет
+и устанавливает его через apt, dnf, zypper, pacman, apk или rpm-ostree.
+
+Ресурсы игры не скачиваются. Нужна лицензионная копия игры.
+Если готового пакета для системы нет, setup предложит собрать нативный
+пакет движка из исходников и установить его штатным менеджером.
+EOF
+}
+
+setup_need_value() {
+    if [ "$1" -lt 2 ]; then
+        oxr_usage_error "Опция $2 требует аргумента."
+    fi
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --game)
+            setup_need_value $# "$1"
+            GAME=$2; GAME_EXPLICIT=1; shift 2 ;;
+        --build)
+            ENGINE_METHOD='source'
+            BUILD_FROM_SOURCE=1
+            shift ;;
+        --resources)
+            setup_need_value $# "$1"
+            RES_SOURCE_OVERRIDE=$2
+            shift 2 ;;
+        --reinstall)
+            REINSTALL_ENGINE=1; shift ;;
+        --uninstall)
+            MODE='uninstall'; shift ;;
+        --yes|-y)
+            ASSUME_YES=1; shift ;;
+        -v)
+            OXR_VERBOSE=1; shift ;;
+        --version)
+            printf 'setup %s\n' "$SETUP_VERSION"
+            exit 0 ;;
+        --help|-h)
+            setup_usage
+            exit 0 ;;
+        *)
+            oxr_usage_error "Неизвестная опция: $1." ;;
+    esac
+done
+if [ $# -gt 0 ]; then
+    oxr_usage_error "Лишние аргументы: $*"
+fi
+
+case "$ENGINE_METHOD" in
+    auto|source) ;;
+    *) oxr_usage_error "Неизвестный способ установки '$ENGINE_METHOD'. Допустимо: auto, source." ;;
+esac
+case "$GAME" in
+    cop|cs) ;;
+    *) oxr_usage_error "Неизвестная игра '$GAME'. Допустимо: cop, cs." ;;
+esac
+case "$RES_MODE" in
+    symlink|copy) ;;
+    *) oxr_usage_error "Неизвестный режим ресурсов '$RES_MODE'. Допустимо: symlink, copy." ;;
+esac
+case "${OPENXRAY_JOBS:-}" in
+    '') ;;
+    *[!0-9]*) oxr_usage_error "OPENXRAY_JOBS должен быть числом." ;;
+    0) oxr_usage_error "OPENXRAY_JOBS должен быть положительным числом." ;;
+esac
+
+export DRY_RUN ASSUME_YES ENGINE_METHOD GAME RES_MODE PREFERRED_LANGUAGE
+export REINSTALL_ENGINE BUILD_FROM_SOURCE
+export OPENXRAY_PREFIX OPENXRAY_SOURCE_DIR OPENXRAY_BUILD_DIR OPENXRAY_TAG OPENXRAY_JOBS
+export ENGINE_BIN_OVERRIDE RES_SOURCE_OVERRIDE
+
+# ---------------------------------------------------------------------------
+# Platform and logging
+# ---------------------------------------------------------------------------
+OXR_COLOR=${OXR_COLOR:-auto}
+export OXR_VERBOSE
+oxr_color_init
+platform_require_linux
+platform_detect
+if ! platform_supported_arch; then
+    oxr_warn "Архитектура $ARCH не входит в список проверенных; готового пакета может не быть."
+fi
+oxr_log_init
+oxr_lock_acquire
+oxr_info "Система: ${OS_PRETTY_NAME:-$OS_ID}; версия: ${OS_VERSION_ID:-rolling}; архитектура: $ARCH_FAMILY"
+oxr_info "Пакеты: формат ${PKG_FORMAT}, менеджер ${PKG_MANAGER}, семейство ${DISTRO_FAMILY}"
+trap 'oxr_on_exit' 0
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+if [ "$(id -u 2>/dev/null || printf 0)" = "0" ] && [ "$ALLOW_ROOT" != "1" ]; then
+    oxr_die "Не запускайте весь установщик через sudo/root. Запустите от обычного пользователя; sudo применяется только внутри для пакетов. OPENXRAY_ALLOW_ROOT=1 разрешает запуск только в контейнерах." "$EX_PERMISSION"
+fi
+
+# ---------------------------------------------------------------------------
+# Previous state (never source it: values may contain spaces/$/quotes)
+# ---------------------------------------------------------------------------
+setup_load_state() {
+    state_exists || return 0
+
+    _sls_game=$(state_get game '')
+    if [ "$GAME_EXPLICIT" = "0" ] && [ -n "$_sls_game" ]; then
+        GAME=$_sls_game
+    fi
+
+    _sls_bin=$(state_get engine_bin '')
+    [ -n "$_sls_bin" ] && ENGINE_BIN=$_sls_bin
+    _sls_data=$(state_get engine_data_dir '')
+    [ -n "$_sls_data" ] && ENGINE_DATA_DIR=$_sls_data
+    _sls_ld=$(state_get engine_ld_library_path '')
+    [ -n "$_sls_ld" ] && ENGINE_LD_LIBRARY_PATH=$_sls_ld
+    _sls_provider=$(state_get engine_provider '')
+    [ -n "$_sls_provider" ] && ENGINE_PROVIDER=$_sls_provider
+    _sls_method=$(state_get engine_install_method '')
+    [ -n "$_sls_method" ] && ENGINE_INSTALL_METHOD=$_sls_method
+    _sls_pkg=$(state_get engine_package '')
+    [ -n "$_sls_pkg" ] && ENGINE_PACKAGE=$_sls_pkg
+    _sls_build=$(state_get engine_build_dir '')
+    [ -n "$_sls_build" ] && ENGINE_BUILD_DIR=$_sls_build
+    _sls_src=$(state_get engine_source_dir '')
+    [ -n "$_sls_src" ] && ENGINE_SOURCE_DIR=$_sls_src
+    _sls_prefix=$(state_get engine_prefix '')
+    [ -n "$_sls_prefix" ] && ENGINE_PREFIX=$_sls_prefix
+    _sls_by_us=$(state_get engine_installed_by_us '0')
+    [ -n "$_sls_by_us" ] && ENGINE_INSTALLED_BY_US=$_sls_by_us
+    _sls_hint=$(state_get engine_uninstall_hint '')
+    [ -n "$_sls_hint" ] && ENGINE_UNINSTALL_HINT=$_sls_hint
+    _sls_reboot=$(state_get engine_reboot_required '0')
+    [ "$_sls_reboot" = "1" ] && ENGINE_REBOOT_REQUIRED=1
+
+    _sls_root=$(state_get resource_root '')
+    if [ "$_sls_game" = "$GAME" ] && [ -n "$_sls_root" ]; then
+        RESOURCE_ROOT=$_sls_root
+    fi
+    _sls_mode=$(state_get resource_mode '')
+    [ -n "$_sls_mode" ] && RES_MODE=$_sls_mode
+    if [ -z "${PREFERRED_LANGUAGE:-}" ]; then
+        _sls_lang=$(state_get preferred_language '')
+        [ -n "$_sls_lang" ] && PREFERRED_LANGUAGE=$_sls_lang
+    fi
+
+    if [ "$PREFIX_EXPLICIT" = "0" ] && [ -n "${_sls_prefix:-}" ]; then
+        OPENXRAY_PREFIX=$_sls_prefix
+    fi
+    if [ "$SOURCE_DIR_EXPLICIT" = "0" ] && [ -n "${_sls_src:-}" ]; then
+        OPENXRAY_SOURCE_DIR=$_sls_src
+    fi
+    if [ "$BUILD_DIR_EXPLICIT" = "0" ] && [ -n "${_sls_build:-}" ]; then
+        OPENXRAY_BUILD_DIR=$_sls_build
+    fi
+}
+
+setup_load_state
+
+ENGINE_KIND='native'
+export ENGINE_KIND RESOURCE_ROOT
+
+resources_game_init
+
+setup_target_root() {
+    resources_target_root
+}
+
+setup_engine_summary() {
+    if [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ] || \
+       { [ -n "${ENGINE_BIN:-}" ] && \
+         { [ -x "$ENGINE_BIN" ] || [ "${DRY_RUN:-0}" = "1" ]; }; }; then
+        engine_show_summary
+        return 0
+    fi
+    printf 'Движок       : не найден\n'
+}
+
+setup_save_engine_state() {
+    state_set engine_bin "${ENGINE_BIN:-}"
+    state_set engine_data_dir "${ENGINE_DATA_DIR:-}"
+    state_set engine_ld_library_path "${ENGINE_LD_LIBRARY_PATH:-}"
+    state_set engine_kind "${ENGINE_KIND:-native}"
+    state_set engine_provider "${ENGINE_PROVIDER:-}"
+    state_set engine_install_method "${ENGINE_INSTALL_METHOD:-}"
+    state_set engine_package "${ENGINE_PACKAGE:-}"
+    state_set engine_build_dir "${ENGINE_BUILD_DIR:-}"
+    state_set engine_source_dir "${ENGINE_SOURCE_DIR:-}"
+    state_set engine_prefix "${ENGINE_PREFIX:-}"
+    state_set engine_installed_by_us "${ENGINE_INSTALLED_BY_US:-0}"
+    state_set engine_uninstall_hint "${ENGINE_UNINSTALL_HINT:-}"
+    state_set engine_reboot_required "${ENGINE_REBOOT_REQUIRED:-0}"
+}
+
+setup_save_general_state() {
+    state_set game "$GAME"
+    state_set engine_method "$ENGINE_METHOD"
+    state_set resource_root "$RESOURCE_TARGET"
+    state_set resource_mode "$RES_MODE"
+    state_set preferred_language "$PREFERRED_LANGUAGE"
+    state_set setup_version "$SETUP_VERSION"
+    state_set installed_at "$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || printf 'unknown')"
+}
+
+setup_choose_resource_source() {
+    # Sets RES_SOURCE to an existing, validated directory, or exits.
+    if [ -n "${RES_SOURCE_OVERRIDE:-}" ]; then
+        if ! resources_validate_dir "$RES_SOURCE_OVERRIDE"; then
+            oxr_error "В '${RES_SOURCE_OVERRIDE}' нет обязательных каталогов: ${RES_MISSING:-unknown}"
+            exit "$EX_RESOURCES"
+        fi
+        RES_SOURCE=$(oxr_real_path "$RES_SOURCE_OVERRIDE" 2>/dev/null || printf '%s' "$RES_SOURCE_OVERRIDE")
+        return 0
+    fi
+
+    if resources_validate_target "$RESOURCE_TARGET"; then
+        RES_SOURCE=$RESOURCE_TARGET
+        oxr_info "Ресурсы уже подготовлены: $RESOURCE_TARGET"
+        return 0
+    fi
+
+    oxr_tmp_init
+    _crs_file="$OXR_TMP_DIR/resource-candidates.$$"
+    resources_discover > "$_crs_file" 2>/dev/null || true
+    _crs_count=$(awk 'NF { n++ } END { print n + 0 }' "$_crs_file" 2>/dev/null || printf '0')
+
+    if [ "$_crs_count" = "0" ]; then
+        if [ -t 0 ] && [ "$ASSUME_YES" != "1" ]; then
+            printf '%s\n' "Не нашёл каталог игры с levels/localization/mp/patches/resources."
+            printf '%s' "Введите путь к каталогу игры (Enter — отмена): "
+            IFS= read -r _crs_answer || _crs_answer=''
+            if [ -n "$_crs_answer" ]; then
+                if resources_validate_dir "$_crs_answer"; then
+                    RES_SOURCE=$(oxr_real_path "$_crs_answer" 2>/dev/null || printf '%s' "$_crs_answer")
+                    return 0
+                fi
+                oxr_error "В '$_crs_answer' нет обязательных каталогов: $RES_MISSING"
+            fi
+        fi
+        rm -f -- "$_crs_file" 2>/dev/null || true
+        oxr_error "Не найден каталог с ресурсами лицензионной игры."
+        oxr_error "Поместите игру в стандартный каталог Steam/GOG или запустите"
+        oxr_error "установщик в терминале и введите путь вручную."
+        oxr_error "Либо укажите его сразу: setup --resources PATH."
+        oxr_error "Ресурсы игры не скачиваются этим установщиком."
+        exit "$EX_RESOURCES"
+    fi
+
+    if [ "$_crs_count" = "1" ]; then
+        RES_SOURCE=$(sed -n '1p' "$_crs_file")
+    else
+        printf '%s\n' "Найдено несколько каталогов с ресурсами:"
+        awk '{ printf "  %d) %s\n", NR, $0 }' "$_crs_file"
+        _crs_choice='1'
+        if [ -t 0 ] && [ "$ASSUME_YES" != "1" ]; then
+            printf '%s' "Выберите номер [1]: "
+            IFS= read -r _crs_choice || _crs_choice='1'
+            [ -n "$_crs_choice" ] || _crs_choice='1'
+        fi
+        case "$_crs_choice" in
+            ''|*[!0-9]*) _crs_choice='1' ;;
+        esac
+        RES_SOURCE=$(awk -v n="$_crs_choice" 'NR == n { print; exit }' "$_crs_file")
+        [ -n "$RES_SOURCE" ] || RES_SOURCE=$(sed -n '1p' "$_crs_file")
+    fi
+    rm -f -- "$_crs_file" 2>/dev/null || true
+    RES_SOURCE=$(oxr_real_path "$RES_SOURCE" 2>/dev/null || printf '%s' "$RES_SOURCE")
+    return 0
+}
+
+setup_uninstall() {
+    oxr_tmp_init
+    if ! state_exists; then
+        oxr_warn "Состояние установки не найдено; удалять нечего."
+        return 0
+    fi
+    RESOURCE_TARGET=$(setup_target_root)
+
+    oxr_info "Убираю управляемые ссылки на ресурсы (сами данные игры не трогаю)..."
+    resources_cleanup_links "$RESOURCE_TARGET" || \
+        oxr_warn "Не все ссылки удалось удалить; проверьте вывод выше."
+
+    _su_engine_removed=0
+    if [ "${ENGINE_INSTALLED_BY_US:-0}" = "1" ]; then
+        oxr_info "Удаляю движок (способ: ${ENGINE_INSTALL_METHOD:-unknown})..."
+        if engine_uninstall; then
+            _su_engine_removed=1
+        else
+            oxr_warn "Не удалось удалить движок автоматически."
+        fi
+    else
+        oxr_info "Движок был установлен не этим скриптом; оставляю его."
+    fi
+
+    if [ "$_su_engine_removed" = "1" ]; then
+        oxr_info "Убираю ссылки на данные движка (fsgame.ltx, шейдеры)..."
+        resources_cleanup_engine_links "$RESOURCE_TARGET" || \
+            oxr_warn "Не все ссылки на данные движка удалось убрать."
+    fi
+
+    oxr_info "Удаляю ярлык, .desktop, иконку и конфиг..."
+    integration_uninstall
+
+    if [ "${DRY_RUN:-0}" != "1" ]; then
+        rm -f -- "$(state_file)" 2>/dev/null || true
+        rmdir -- "$OXR_STATE_DIR" 2>/dev/null || true
+    else
+        printf '%s[dry-run]%s rm -f -- %s\n' "$C_CYAN" "$C_RESET" "$(oxr_quote_arg "$(state_file)")"
+    fi
+
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        oxr_info "Dry-run удаления завершён; изменений нет."
+    else
+        oxr_ok "Удаление завершено."
+    fi
+    printf 'Сохранения и пользовательские файлы игры не тронуты: %s\n' \
+        "$RESOURCE_TARGET/_appdata_/savedgames"
+    return 0
+}
+
+setup_install() {
+    oxr_info "Установка движка (способ: $ENGINE_METHOD)..."
+    engine_install
+    setup_save_engine_state
+    if [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ]; then
+        oxr_ok "Пакет движка установлен; после перезагрузки будет доступен $ENGINE_BIN"
+    else
+        oxr_ok "Движок готов: ${ENGINE_BIN:-неизвестно}"
+    fi
+
+    RESOURCE_TARGET=$(setup_target_root)
+    setup_choose_resource_source
+    oxr_info "Подключаю ресурсы игры..."
+    if ! resources_install_all "$RES_SOURCE" "$RESOURCE_TARGET"; then
+        exit "$EX_RESOURCES"
+    fi
+
+    setup_save_general_state
+
+    integration_write_config || oxr_warn "Не удалось записать конфиг лаунчера."
+    integration_install
+
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        oxr_info "Dry-run завершён; изменений нет."
+    else
+        oxr_ok "Установка завершена."
+    fi
+
+    printf '\n'
+    setup_engine_summary
+    resources_show_state
+    printf '\n'
+    printf 'Запуск: launcher  (или ярлык в меню приложений)\n'
+    if [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ]; then
+        printf 'Перезагрузите систему перед запуском движка.\n'
+    fi
+    return 0
+}
+
+case "$MODE" in
+    uninstall)
+        setup_uninstall
+        ;;
+    install)
+        setup_install
+        ;;
+    *)
+        oxr_usage_error "Неизвестный режим: $MODE"
+        ;;
+esac
+
+exit 0
