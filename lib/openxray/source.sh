@@ -1,4 +1,11 @@
-# --------------------------------------------------------------------
+# shellcheck shell=sh disable=SC2034
+# Build OpenXRay from the upstream xray-16 sources.
+#
+# This is used with --build or after the user agrees to it when no prebuilt
+# package is available.  When native packaging is possible the engine becomes
+# a system package; otherwise it is installed into a user prefix.  Game
+# resources and saves are never touched here.
+
 OPENXRAY_SOURCE_URL=${OPENXRAY_SOURCE_URL:-https://github.com/OpenXRay/xray-16.git}
 OPENXRAY_TAG=${OPENXRAY_TAG:-2921-january-2025-rc1}
 

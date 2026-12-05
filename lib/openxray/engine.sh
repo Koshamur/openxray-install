@@ -1,4 +1,13 @@
-# --------------------------------------------------------------------
+# shellcheck shell=sh disable=SC2034
+# Engine discovery, ABI checks and installation orchestration.
+#
+# Two installation routes exist:
+#   package - a prebuilt native package for the detected distribution
+#   source  - a build from the upstream xray-16 sources, packaged natively
+#             when possible and installed into a user prefix otherwise
+#
+# AUR, Nix, PPA and third-party repositories are deliberately not used.
+
 ENGINE_BIN=${ENGINE_BIN:-}
 ENGINE_DATA_DIR=${ENGINE_DATA_DIR:-}
 ENGINE_LD_LIBRARY_PATH=${ENGINE_LD_LIBRARY_PATH:-}

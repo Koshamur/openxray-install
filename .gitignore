@@ -1,3 +1,4 @@
+# Build artifacts and local caches
 dist/*
 !dist/release/
 dist/release/*
@@ -7,14 +8,14 @@ dist/release/*
 !dist/release/LICENSE-OpenXRay.txt
 .cache/
 
-# Native packages 
+# Native packages are published as GitHub Release assets, not committed
 *.deb
 *.rpm
 *.apk
 *.pkg.tar.*
 *.AppImage
 
-# CMake output 
+# CMake and in-tree build output
 build/
 build-*/
 cmake-build-*/
@@ -25,7 +26,7 @@ compile_commands.json
 *.so
 *.a
 
-# Logs files
+# Logs, temporary and editor files
 *.log
 *.tmp
 *.swp

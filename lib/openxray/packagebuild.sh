@@ -1,4 +1,11 @@
-# --------------------------------------------------------------------
+# shellcheck shell=sh disable=SC2034
+# Build a native package from the upstream xray-16 sources.
+#
+# The package is installed with the system package manager afterwards, so the
+# engine is visible to zypper/apk/pacman/apt and is removed like any other
+# package.  This file only describes the build; package installation lives in
+# packages.sh.
+
 PACKAGE_BUILD_ROOT=${XDG_CACHE_HOME:-$HOME/.cache}/openxray/package-build
 PACKAGE_BUILD_FILE=''
 PACKAGE_BUILD_FORMAT=''

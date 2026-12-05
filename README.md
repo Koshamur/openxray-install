@@ -128,11 +128,14 @@ launcher [опции] [-- аргументы движка]
 архитектуру. `setup` сам выбирает подходящую строку и устанавливает пакет
 штатным менеджером.
 
-Формат строки:
+Формат строки (разделитель — табуляция, не `|`):
 
 ```text
-id|version|arch|format|file|sha256|package
+id<TAB>version<TAB>arch<TAB>format<TAB>file<TAB>sha256<TAB>package
 ```
+
+В реальном файле вместо `<TAB>` должен быть символ табуляции. Первая
+строка файла — заголовок, `setup` её пропускает.
 
 - `id` — `ID`, токен из `ID_LIKE`, семейство (`debian`, `fedora`, `suse`,
   `arch`, `alpine`) или `any`;
@@ -249,7 +252,12 @@ setup --uninstall
 
 ## Документация
 
-- [docs/Error_correction.md](docs/Error_correction.md) — диагностика ошибок.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство проекта и поток
+  установки.
+- [docs/SUPPORT-MATRIX.md](docs/SUPPORT-MATRIX.md) — дистрибутивы, форматы и
+  ограничения.
+- [docs/PACKAGES.md](docs/PACKAGES.md) — список пакетов и требования к ним.
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — диагностика ошибок.
 
 ## Лицензия
 
