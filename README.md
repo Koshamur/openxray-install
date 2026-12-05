@@ -57,7 +57,7 @@ disclaimer. Текст лицензии находится в
 ## Быстрый старт
 
 ```sh
-cd OpenXRay
+cd openxray-install
 ./install.sh
 export PATH="$HOME/.local/bin:$PATH"
 setup
