@@ -11,18 +11,7 @@
 `levels`, `localization`, `mp`, `patches`, `resources`, которые уже есть
 у пользователя.
 
-## Что делает проект
-
-1. Определяет дистрибутив Linux, его версию, архитектуру, libc и доступный
-   пакетный менеджер.
-2. Ищет готовый пакет движка для этой системы и устанавливает его штатным
-   менеджером: `apt`, `dnf`, `zypper`, `pacman`, `apk`, `rpm-ostree`.
-3. Если готового пакета нет или он не установился, предлагает собрать
-   нативный пакет движка из исходников `xray-16` и установить его штатным
-   менеджером. Если упаковка для системы недоступна, движок собирается
-   локально в `~/.local/opt/openxray`.
-4. Ищет лицензионные ресурсы игры в стандартных каталогах Steam/GOG и
-   подключает их к движку. Если найти не удалось — просит указать путь.
+## Важно
 
 `install.sh` ставит только инструменты (`setup` и `launcher`). Движок
 ставится отдельно командой `setup`. Такое разделение позволяет обновлять
@@ -83,8 +72,6 @@ launcher
 ~/.local/bin/launcher
 ```
 
-## Команды
-
 ### setup
 
 ```text
@@ -96,9 +83,6 @@ setup [опции]
 --resources PATH       каталог лицензионной игры
 --uninstall            удалить установленное этим скриптом
 -y, --yes              не задавать вопросов
--v                     подробный вывод
---version              версия установщика
--h, --help             справка
 ```
 
 По умолчанию `setup` сначала использует уже установленный движок, затем
@@ -109,8 +93,6 @@ setup [опции]
 ### launcher
 
 ```text
-launcher [опции] [-- аргументы движка]
-
 --game cop|cs          Call of Pripyat (по умолчанию) или Clear Sky
 -v                     подробный вывод
 -h, --help             справка
@@ -118,46 +100,6 @@ launcher [опции] [-- аргументы движка]
 
 Лаунчер ничего не устанавливает, не скачивает и не копирует. Он читает
 конфиг, созданный `setup`, проверяет движок и ресурсы и запускает игру.
-
-## Пакеты движка
-
-Список готовых пакетов находится в
-`lib/openxray/openxray-packages.tsv` (после `install.sh` —
-`~/.local/share/openxray/lib/openxray/openxray-packages.tsv`). Ссылки на
-пакеты вставляются в этот файл: одна строка на дистрибутив, версию и
-архитектуру. `setup` сам выбирает подходящую строку и устанавливает пакет
-штатным менеджером.
-
-Формат строки (разделитель — табуляция, не `|`):
-
-```text
-id<TAB>version<TAB>arch<TAB>format<TAB>file<TAB>sha256<TAB>package
-```
-
-В реальном файле вместо `<TAB>` должен быть символ табуляции. Первая
-строка файла — заголовок, `setup` её пропускает.
-
-- `id` — `ID`, токен из `ID_LIKE`, семейство (`debian`, `fedora`, `suse`,
-  `arch`, `alpine`) или `any`;
-- `version` — `VERSION_ID`, кодовое имя, `rolling` или `*`;
-- `arch` — `x86_64`, `amd64`, `aarch64`, `arm64`, `*` и т. п.;
-- `format` — `deb`, `rpm`, `pkg.tar.zst`, `apk`;
-- `file` — полный URL пакета или путь относительно списка;
-- `sha256` — контрольная сумма файла; `-` отключает проверку, но это
-  не рекомендуется;
-- `package` — имя установленного пакета для удаления через менеджер.
-
-Если для системы нет подходящей строки, `setup` предлагает собрать
-нативный пакет из исходников. Для Debian/Ubuntu это `.deb` через CPack,
-для Fedora/RHEL/openSUSE — `.rpm` через CPack, для Arch — `pkg.tar.zst`
-через `makepkg`, для Alpine — `.apk` через `abuild`. Собранный пакет
-ставится тем же менеджером, что и готовый.
-
-Если нативный пакет собрать нельзя (Gentoo, NixOS, immutable-системы и
-read-only `/usr`), движок собирается локально и работает из
-`~/.local/opt/openxray`.
-
-Подробности: [docs/PACKAGES.md](docs/PACKAGES.md).
 
 ## Ресурсы игры
 
@@ -195,48 +137,6 @@ $XDG_DATA_HOME/GSC Game World/S.T.A.L.K.E.R. - Clear Sky
 .../_appdata_/user.ltx
 ```
 
-## Поддерживаемые системы
-
-| Семейство | Примеры | Формат | Менеджер |
-| --- | --- | --- | --- |
-| Debian | Debian, Ubuntu, Mint, Pop!_OS, Kali | `deb` | `apt`, `dpkg` |
-| Fedora | Fedora, RHEL, Rocky, Alma, Nobara | `rpm` | `dnf`, `yum`, `rpm` |
-| openSUSE | openSUSE, SLES | `rpm` | `zypper`, `rpm` |
-| Arch | Arch, Manjaro, EndeavourOS, Omarchy | `pkg.tar.zst` | `pacman` |
-| Alpine | Alpine, postmarketOS | `apk` | `apk` |
-| Immutable Fedora | Silverblue, Kinoite, Bazzite | `rpm` | `rpm-ostree` + перезагрузка |
-| Gentoo | Gentoo, Funtoo | — | локальная сборка |
-| NixOS | NixOS | — | локальная сборка |
-
-Готовые пакеты собраны для конкретных поколений дистрибутивов и версий
-`glibc`; точные версии и различия ABI библиотек перечислены в
-[docs/SUPPORT-MATRIX.md](docs/SUPPORT-MATRIX.md).
-
-Для Gentoo и NixOS готовый бинарный пакет не используется: эти системы
-сами собирают пакеты из исходников, поэтому `setup --build` собирает
-движок локально в `~/.local/opt/openxray`. На immutable-системах
-(например, Silverblue или SteamOS) готовый rpm ставится через
-`rpm-ostree`, а сборка из исходников выполняется локально. На системах с
-обычным записываемым `/usr` (Debian, Fedora, openSUSE, Arch, Alpine)
-`setup --build` создаёт и устанавливает нативный пакет через штатный
-менеджер.
-
-Подробная матрица: [docs/SUPPORT-MATRIX.md](docs/SUPPORT-MATRIX.md).
-
-## Куда устанавливается
-
-| Что | Путь |
-| --- | --- |
-| Инструменты | `~/.local/bin/setup`, `~/.local/bin/launcher` |
-| Библиотеки установщика | `~/.local/share/openxray/lib/openxray` |
-| Конфиг лаунчера | `$XDG_CONFIG_HOME/openxray/config` |
-| Состояние установки | `$XDG_STATE_HOME/openxray/state` |
-| Журнал | `$XDG_STATE_HOME/openxray/install.log` |
-| Кэш пакетов | `$XDG_CACHE_HOME/openxray/packages` |
-| Движок из пакета (готового или собранного) | `/usr`, ставится менеджером |
-| Локальная сборка без упаковки | `~/.local/opt/openxray` |
-| Ресурсы игры | `$XDG_DATA_HOME/GSC Game World/...` |
-
 ## Удаление
 
 Сначала удалите движок и ссылки на ресурсы, затем инструменты:
@@ -249,15 +149,6 @@ setup --uninstall
 `setup --uninstall` удаляет только то, что установил сам: системный пакет
 движка, управляемые ссылки, ярлык, иконку, конфиг и состояние. Игровые
 данные и сохранения не удаляются.
-
-## Документация
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство проекта и поток
-  установки.
-- [docs/SUPPORT-MATRIX.md](docs/SUPPORT-MATRIX.md) — дистрибутивы, форматы и
-  ограничения.
-- [docs/PACKAGES.md](docs/PACKAGES.md) — список пакетов и требования к ним.
-- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — диагностика ошибок.
 
 ## Лицензия
 
