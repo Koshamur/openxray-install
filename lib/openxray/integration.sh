@@ -9,10 +9,13 @@ integration_launcher_path() {
 }
 
 integration_desktop_path() {
-    case "${GAME:-cop}" in
-        cs) printf '%s/applications/openxray-cs.desktop\n' "$XDG_DATA_HOME" ;;
-        *) printf '%s/applications/openxray-cop.desktop\n' "$XDG_DATA_HOME" ;;
-    esac
+    printf '%s/applications/openxray.desktop\n' "$XDG_DATA_HOME"
+}
+
+integration_legacy_desktop_paths() {
+    printf '%s\n' \
+        "$XDG_DATA_HOME/applications/openxray-cop.desktop" \
+        "$XDG_DATA_HOME/applications/openxray-cs.desktop"
 }
 
 integration_icon_path() {
@@ -71,6 +74,19 @@ integration_desktop_quote() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/%/%%/g'
 }
 
+integration_remove_legacy_desktops() {
+    while IFS= read -r _ild_path; do
+        [ -n "$_ild_path" ] || continue
+        if integration_managed_file "$_ild_path"; then
+            oxr_remove_file "$_ild_path" || return 1
+            state_del_value integration_file "$_ild_path"
+        fi
+    done <<EOF
+$(integration_legacy_desktop_paths)
+EOF
+    return 0
+}
+
 integration_install_desktop() {
     _iid_launcher=$(integration_launcher_path)
     _iid_dst=$(integration_desktop_path)
@@ -83,13 +99,13 @@ integration_install_desktop() {
     _iid_content="[Desktop Entry]
 Type=Application
 Version=1.5
-Name=$GAME_TITLE (OpenXRay)
+Name=OpenXRay
 GenericName=First-person shooter
-Comment=OpenXRay engine with your licensed $GAME_TITLE resources
+Comment=Launch S.T.A.L.K.E.R. with OpenXRay
 Exec=\"$_iid_exec\"
 TryExec=$_iid_try
 Icon=openxray
-Terminal=false
+Terminal=true
 Categories=Game;ActionGame;
 Keywords=stalker;openxray;game;fps;
 StartupNotify=true
@@ -142,11 +158,13 @@ PREFERRED_LANGUAGE=$(oxr_sh_quote "${PREFERRED_LANGUAGE:-}")"
 }
 
 integration_install() {
-    integration_install_launcher || true
-    integration_install_desktop || true
-    integration_install_icon
+    _ii_rc=0
+    integration_remove_legacy_desktops || _ii_rc=1
+    integration_install_launcher || _ii_rc=1
+    integration_install_desktop || _ii_rc=1
+    integration_install_icon || _ii_rc=1
     integration_update_caches
-    return 0
+    return "$_ii_rc"
 }
 
 integration_uninstall() {

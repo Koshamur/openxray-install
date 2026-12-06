@@ -310,6 +310,9 @@ package_prepare() {
         return 1
     fi
     if ! package_select_from_manifest "$PACKAGE_MANIFEST"; then
+        if [ "${ARCH_FAMILY:-x86_64}" != "x86_64" ]; then
+            oxr_info "Для архитектуры ${ARCH_FAMILY:-unknown} готового пакета нет; доступна сборка: setup --build."
+        fi
         oxr_debug "Для ${OS_PRETTY_NAME:-системы} нет готового пакета OpenXRay."
         oxr_debug "  дистрибутив: ${OS_ID:-unknown} ${OS_VERSION_ID:-}"
         oxr_debug "  архитектура: ${ARCH_FAMILY:-unknown}"
@@ -367,10 +370,28 @@ package_install_deb() {
             oxr_run_priv apt install -y --no-install-recommends "$PACKAGE_FILE"
             ;;
         dpkg)
-            oxr_run_priv dpkg -i "$PACKAGE_FILE" || return 1
+            _pid_rc=0
+            oxr_run_priv dpkg -i "$PACKAGE_FILE" || _pid_rc=$?
             if command -v apt-get >/dev/null 2>&1; then
-                oxr_run_priv apt-get install -y -f
+                # dpkg -i leaves the package unconfigured when a dependency is
+                # missing; apt-get -f installs those dependencies and finishes
+                # configuration.  Run it even when dpkg returned an error.
+                oxr_info "Проверяю и исправляю зависимости пакета..."
+                oxr_run_priv apt-get install -y -f || _pid_rc=$?
+            elif [ "$_pid_rc" -ne 0 ]; then
+                oxr_error "dpkg не смог установить пакет, а apt-get недоступен для исправления зависимостей."
+                return "$_pid_rc"
             fi
+            if command -v dpkg-query >/dev/null 2>&1; then
+                _pid_name=${PACKAGE_NAME:-openxray}
+                _pid_state=$(dpkg-query -W -f='${Status}' "$_pid_name" 2>/dev/null || true)
+                case "$_pid_state" in
+                    *"install ok installed"*) return 0 ;;
+                esac
+                oxr_error "Пакет $_pid_name не перешёл в состояние 'installed'."
+                return 1
+            fi
+            return "$_pid_rc"
             ;;
         *)
             if command -v apt-get >/dev/null 2>&1; then

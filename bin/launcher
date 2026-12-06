@@ -43,9 +43,12 @@ launcher - запуск OpenXRay с уже установленными ресу
   launcher [опции] [-- аргументы движка]
 
 Опции:
-  --game cop|cs        Call of Pripyat (по умолчанию) или Clear Sky
   -v                   подробный вывод
   -h, --help           эта справка
+
+При запуске лаунчер спрашивает игру:
+  1 - S.T.A.L.K.E.R. Call of Pripyat
+  2 - S.T.A.L.K.E.R. Clear Sky
 
 Аргументы после "--" передаются движку без изменений.
 Лаунчер не устанавливает движок и не копирует ресурсы. Для установки:
@@ -135,14 +138,10 @@ lx_load_config() {
 # ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
-CLI_GAME=''
 CLI_VERBOSE=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --game)
-            [ $# -ge 2 ] || lx_die "опция --game требует аргумента." 2
-            CLI_GAME=$2; shift 2 ;;
         -v)
             CLI_VERBOSE=1; shift ;;
         -h|--help)
@@ -167,22 +166,11 @@ case "${ENGINE_KIND:-native}" in
     *) ENGINE_KIND='native' ;;
 esac
 
-# Command line wins over the config.
-[ -n "$CLI_GAME" ] && GAME=$CLI_GAME
 case "$GAME" in
     cop|cs) ;;
     *) lx_die "в конфиге указана неизвестная игра '$GAME'; ожидается cop или cs." 1 ;;
 esac
-# A resource root for another game must not leak into --game.
-if [ -n "$CLI_GAME" ] && [ "$CLI_GAME" != "$CONFIG_GAME" ]; then
-    RESOURCE_ROOT=''
-fi
 lx_game_defaults "$GAME"
-
-if [ -z "$RESOURCE_ROOT" ]; then
-    RESOURCE_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/GSC Game World/$GAME_DIR"
-fi
-RESOURCE_ROOT=$(lx_canonical "$RESOURCE_ROOT")
 
 if [ -z "$ENGINE_BIN" ]; then
     ENGINE_BIN=$(lx_find_engine 2>/dev/null || true)
@@ -295,6 +283,38 @@ lx_check_engine() {
     return "$((1 - _lxce_ok))"
 }
 
+lx_select_game() {
+    _lxsg_default=$GAME
+    lx_say "Какую игру запускать?"
+    lx_say "  1 - S.T.A.L.K.E.R. Call of Pripyat"
+    lx_say "  2 - S.T.A.L.K.E.R. Clear Sky"
+    while :; do
+        printf 'Выберите 1 или 2 [%s]: ' "$_lxsg_default"
+        if ! IFS= read -r _lxsg_answer; then
+            _lxsg_answer=''
+            printf '\n'
+        fi
+        case "$_lxsg_answer" in
+            '') _lxsg_answer=$_lxsg_default ;;
+            1) _lxsg_answer='cop' ;;
+            2) _lxsg_answer='cs' ;;
+            *)
+                lx_warn "Введите 1 или 2."
+                continue
+                ;;
+        esac
+        GAME=$_lxsg_answer
+        return 0
+    done
+}
+
+lx_check_display() {
+    if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+        lx_warn "DISPLAY и WAYLAND_DISPLAY не заданы: графическая сессия не обнаружена."
+        lx_warn "Запустите лаунчер из терминала в графической сессии."
+    fi
+}
+
 # ---------------------------------------------------------------------------
 # Launch
 # ---------------------------------------------------------------------------
@@ -327,4 +347,16 @@ lx_launch_native() {
 if ! lx_check_engine "$ENGINE_BIN"; then
     lx_die "движок несовместим с этой системой." 8
 fi
+
+lx_select_game
+if [ "$GAME" != "$CONFIG_GAME" ]; then
+    # A resource root for another game must not leak into the chosen game.
+    RESOURCE_ROOT=''
+fi
+lx_game_defaults "$GAME"
+if [ -z "$RESOURCE_ROOT" ]; then
+    RESOURCE_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/GSC Game World/$GAME_DIR"
+fi
+RESOURCE_ROOT=$(lx_canonical "$RESOURCE_ROOT")
+lx_check_display
 lx_launch_native "$ENGINE_BIN" "$@"

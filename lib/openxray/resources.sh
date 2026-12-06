@@ -824,12 +824,14 @@ resources_install_fsgame() {
     if [ -z "$_rif_file" ]; then
         if [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ]; then
             oxr_info "fsgame.ltx появится после перезагрузки вместе с пакетом движка."
-        elif [ -n "$_rif_data" ]; then
-            oxr_warn "fsgame.ltx не найден в каталоге данных движка ($_rif_data); проверьте установку движка."
-        else
-            oxr_debug "fsgame: каталог данных движка не найден; движок создаст fsgame.ltx сам."
+            return 0
         fi
-        return 0
+        if [ -n "$_rif_data" ]; then
+            oxr_error "fsgame.ltx не найден в каталоге данных движка ($_rif_data); проверьте установку движка."
+        else
+            oxr_error "fsgame.ltx не найден: каталог данных движка не определён, игра не запустится."
+        fi
+        return 1
     fi
 
     _rif_dst="$_rif_target/fsgame.ltx"
@@ -843,16 +845,21 @@ resources_install_fsgame() {
             oxr_remove_file "$_rif_dst" || return 1
             _rif_need_link=1
         else
-            oxr_warn "fsgame: $_rif_dst уже указывает на другой файл; оставляю."
+            oxr_error "fsgame: $_rif_dst уже указывает на другой файл; игра не увидит данные движка."
+            oxr_error "Удалите эту ссылку вручную и повторите setup."
+            return 1
         fi
     elif [ -f "$_rif_dst" ]; then
         if grep -q "\$game_data\$" "$_rif_dst" 2>/dev/null; then
             oxr_debug "fsgame: используется существующий файл $_rif_dst"
         else
-            oxr_warn "fsgame: существующий $_rif_dst не похож на fsgame.ltx; не перезаписываю."
+            oxr_error "fsgame: существующий $_rif_dst не похож на fsgame.ltx; не перезаписываю."
+            oxr_error "Удалите его вручную и повторите setup."
+            return 1
         fi
     elif [ -e "$_rif_dst" ]; then
-        oxr_warn "fsgame: $_rif_dst занят не файлом и не ссылкой; не трогаю."
+        oxr_error "fsgame: $_rif_dst занят не файлом и не ссылкой; не трогаю."
+        return 1
     else
         _rif_need_link=1
     fi
@@ -861,7 +868,8 @@ resources_install_fsgame() {
             oxr_ok "fsgame.ltx: ссылка на $_rif_file"
             state_add fsgame_link "$_rif_dst"
         else
-            oxr_warn "fsgame: не удалось создать ссылку $_rif_dst"
+            oxr_error "fsgame: не удалось создать ссылку $_rif_dst"
+            return 1
         fi
     fi
 
@@ -899,7 +907,8 @@ resources_install_fsgame() {
                 oxr_ok "shaders: подключены GL-шейдеры движка"
                 state_add shader_link "$_rif_shader_dst"
             else
-                oxr_warn "shaders: не удалось создать ссылку $_rif_shader_dst"
+                oxr_error "shaders: не удалось создать ссылку $_rif_shader_dst"
+                return 1
             fi
         fi
     fi
@@ -914,17 +923,25 @@ resources_verify() {
         _rv_ok=0
     fi
     if [ -d "$_rv_target/localization" ] && ! resources_has_db_archives "$_rv_target/localization"; then
+        oxr_warn "localization: в $_rv_target/localization нет .db-файлов; движок не увидит локализацию."
         _rv_lang_count=$(resources_language_dirs "$_rv_target/localization" | wc -l | tr -d ' ')
         if [ "$_rv_lang_count" -gt 0 ]; then
             oxr_warn "localization: найдены только подкаталоги языков; движок ожидает .db-файлы прямо в localization/."
         fi
+        _rv_ok=0
     fi
     if [ -f "$_rv_target/fsgame.ltx" ] || [ -L "$_rv_target/fsgame.ltx" ]; then
-        oxr_debug "fsgame.ltx присутствует."
+        if [ -r "$_rv_target/fsgame.ltx" ]; then
+            oxr_debug "fsgame.ltx присутствует."
+        else
+            oxr_warn "fsgame.ltx недоступен для чтения: $_rv_target/fsgame.ltx"
+            _rv_ok=0
+        fi
     elif [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ]; then
         oxr_info "fsgame.ltx появится после перезагрузки вместе с пакетом движка."
     else
-        oxr_warn "fsgame.ltx отсутствует в $_rv_target; движок попробует создать его при первом запуске."
+        oxr_warn "fsgame.ltx отсутствует в $_rv_target; движок не запустится."
+        _rv_ok=0
     fi
     for _rv_bad in $RES_UPPERCASE; do
         oxr_warn "В каталоге ресурсов есть '$_rv_bad' в неправильном регистре; нужен нижний регистр."
@@ -977,8 +994,7 @@ resources_install_all() {
                     # Flatten GOG-style localization/En/*.db in place.
                     resources_install_localization "$_ria_src" "$_ria_dst"
                     _ria_rc=$?
-                    [ "$_ria_rc" -eq 0 ] || [ "$_ria_rc" -eq 2 ] || \
-                        _ria_conflicts=$((_ria_conflicts + 1))
+                    [ "$_ria_rc" -eq 0 ] || _ria_conflicts=$((_ria_conflicts + 1))
                 else
                     oxr_debug "$_ria_name: уже на месте."
                 fi
@@ -991,7 +1007,7 @@ resources_install_all() {
                 resources_install_one "$_ria_src" "$_ria_dst" "$_ria_name"
                 _ria_rc=$?
             fi
-            [ "$_ria_rc" -eq 0 ] || [ "$_ria_rc" -eq 2 ] || _ria_conflicts=$((_ria_conflicts + 1))
+            [ "$_ria_rc" -eq 0 ] || _ria_conflicts=$((_ria_conflicts + 1))
         done
     else
         oxr_info "Источник ресурсов не указан; проверяю уже подготовленный каталог."
@@ -1002,7 +1018,16 @@ resources_install_all() {
         return "$EX_RESOURCES"
     fi
 
-    resources_install_fsgame "$_ria_target" "${ENGINE_DATA_DIR:-}" "$_ria_source" || true
+    if ! resources_install_fsgame "$_ria_target" "${ENGINE_DATA_DIR:-}" "$_ria_source"; then
+        oxr_error "Не удалось подключить fsgame.ltx; игра не запустится."
+        return "$EX_RESOURCES"
+    fi
+
+    if [ "$_ria_conflicts" -gt 0 ]; then
+        oxr_error "При подключении ресурсов есть конфликты: $_ria_conflicts."
+        oxr_error "Устраните предупреждения выше и повторите setup."
+        return "$EX_RESOURCES"
+    fi
 
     if [ "${DRY_RUN:-0}" = "1" ]; then
         state_set resource_root "$_ria_target"
@@ -1023,7 +1048,6 @@ resources_install_all() {
     state_set resource_root "$_ria_target"
     state_set resource_source "$_ria_source"
     state_set resource_mode "${RES_MODE:-symlink}"
-    [ "$_ria_conflicts" -gt 0 ] && oxr_warn "Конфликтов при подключении: $_ria_conflicts (см. предупреждения выше)."
     return 0
 }
 

@@ -84,7 +84,10 @@ packagebuild_arch_arch() {
         arm) printf 'armv7h\n' ;;
         ppc64le) printf 'ppc64le\n' ;;
         riscv64) printf 'riscv64\n' ;;
-        *) printf 'x86_64\n' ;;
+        *)
+            oxr_error "Неизвестная архитектура для пакета Arch: ${ARCH_FAMILY:-unknown}."
+            return 1
+            ;;
     esac
 }
 
@@ -96,8 +99,36 @@ packagebuild_alpine_arch() {
         arm) printf 'armv7\n' ;;
         ppc64le) printf 'ppc64le\n' ;;
         riscv64) printf 'riscv64\n' ;;
-        *) printf 'x86_64\n' ;;
+        *)
+            oxr_error "Неизвестная архитектура для пакета Alpine: ${ARCH_FAMILY:-unknown}."
+            return 1
+            ;;
     esac
+}
+
+packagebuild_strip_desktop_assets() {
+    # packagebuild_strip_desktop_assets BUILD_DIR
+    # Upstream installs one desktop entry and a set of icons per game.  They
+    # launch xr_3da directly and cannot work without the resource root, so the
+    # packages must not ship them: setup installs one neutral launcher entry.
+    _pbsda_file=$1/misc/cmake_install.cmake
+    [ -f "$_pbsda_file" ] || return 0
+    _pbsda_tmp="$_pbsda_file.tmp.$$"
+    if ! awk '
+        /openxray_(cop|cs|soc)\.(desktop|png)/ {
+            print "# stripped by openxray-install: " $0
+            next
+        }
+        { print }
+    ' "$_pbsda_file" > "$_pbsda_tmp"; then
+        rm -f -- "$_pbsda_tmp" 2>/dev/null || true
+        return 1
+    fi
+    if ! mv -f -- "$_pbsda_tmp" "$_pbsda_file"; then
+        rm -f -- "$_pbsda_tmp" 2>/dev/null || true
+        return 1
+    fi
+    return 0
 }
 
 packagebuild_find_asset() {
@@ -154,6 +185,11 @@ packagebuild_cmake_package() {
         return "$EX_DEPENDENCY"
     }
 
+    if ! packagebuild_strip_desktop_assets "$_pbcp_dir"; then
+        oxr_error "Не удалось исключить игровые ярлыки из пакета."
+        return "$EX_ENGINE"
+    fi
+
     oxr_info "Собираю OpenXRay для пакета (${OPENXRAY_JOBS} потоков)..."
     oxr_run cmake --build "$_pbcp_dir" --parallel "$OPENXRAY_JOBS" || {
         oxr_error "Сборка OpenXRay не удалась."
@@ -162,6 +198,10 @@ packagebuild_cmake_package() {
 
     oxr_info "Создаю пакет через CPack..."
     packagebuild_clean_assets "$_pbcp_dir" "*.$_pbcp_extension"
+    if ! packagebuild_strip_desktop_assets "$_pbcp_dir"; then
+        oxr_error "Не удалось исключить игровые ярлыки из пакета."
+        return "$EX_ENGINE"
+    fi
     oxr_run cmake --build "$_pbcp_dir" --target package || {
         oxr_error "CPack не смог создать пакет."
         return "$EX_ENGINE"
@@ -179,7 +219,7 @@ packagebuild_cmake_package() {
 packagebuild_arch_package() {
     _pbap_dir="$PACKAGE_BUILD_ROOT/arch"
     _pbap_version=$(packagebuild_version)
-    _pbap_arch=$(packagebuild_arch_arch)
+    _pbap_arch=$(packagebuild_arch_arch) || return "$EX_PLATFORM"
 
     oxr_mkdir_p "$_pbap_dir" || return 1
     cat > "$_pbap_dir/PKGBUILD" <<EOF
@@ -209,6 +249,11 @@ build() {
 
 package() {
     DESTDIR="\$pkgdir" cmake --build "\$srcdir/build" --target install
+    rm -f "\$pkgdir/usr/share/applications/openxray_cop.desktop" \\
+          "\$pkgdir/usr/share/applications/openxray_cs.desktop" \\
+          "\$pkgdir/usr/share/applications/openxray_soc.desktop"
+    find "\$pkgdir/usr/share/icons" "\$pkgdir/usr/share/pixmaps" \\
+        -type f -name 'openxray_*.png' -delete 2>/dev/null || true
 }
 EOF
 
@@ -235,7 +280,7 @@ EOF
 packagebuild_alpine_package() {
     _pbaap_dir="$PACKAGE_BUILD_ROOT/alpine"
     _pbaap_version=$(packagebuild_version)
-    _pbaap_arch=$(packagebuild_alpine_arch)
+    _pbaap_arch=$(packagebuild_alpine_arch) || return "$EX_PLATFORM"
     _pbaap_src=$(oxr_basename "$OPENXRAY_SOURCE_DIR")
     _pbaap_tar="openxray-$_pbaap_version.tar.gz"
 
@@ -281,6 +326,11 @@ build() {
 
 package() {
     DESTDIR="\$pkgdir" cmake --build "\$srcdir/build" --target install
+    rm -f "\$pkgdir/usr/share/applications/openxray_cop.desktop" \\
+          "\$pkgdir/usr/share/applications/openxray_cs.desktop" \\
+          "\$pkgdir/usr/share/applications/openxray_soc.desktop"
+    find "\$pkgdir/usr/share/icons" "\$pkgdir/usr/share/pixmaps" \\
+        -type f -name 'openxray_*.png' -delete 2>/dev/null || true
 }
 EOF
 

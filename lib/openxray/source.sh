@@ -309,43 +309,123 @@ source_install() {
 }
 
 source_uninstall() {
-    source_defaults
-    _su_prefix=${OPENXRAY_PREFIX:-${ENGINE_PREFIX:-}}
-    _su_build=${OPENXRAY_BUILD_DIR:-${ENGINE_BUILD_DIR:-}}
+    # Use the prefix and build directory recorded by setup.  Environment
+    # variables are accepted only when explicitly provided by the user.
+    _su_prefix=${ENGINE_PREFIX:-}
+    if [ -z "$_su_prefix" ] && [ "${PREFIX_EXPLICIT:-0}" = "1" ]; then
+        _su_prefix=${OPENXRAY_PREFIX:-}
+    fi
+    _su_build=${ENGINE_BUILD_DIR:-}
+    if [ -z "$_su_build" ] && [ "${BUILD_DIR_EXPLICIT:-0}" = "1" ]; then
+        _su_build=${OPENXRAY_BUILD_DIR:-}
+    fi
+
+    if [ -z "$_su_prefix" ]; then
+        oxr_error "Неизвестен каталог установки движка; удаление отменено."
+        return 1
+    fi
+
+    _su_prefix=$(oxr_abs_path "$_su_prefix")
+    _su_prefix=$(oxr_canonical_dir "$_su_prefix")
+    while [ "${_su_prefix%/}" != "$_su_prefix" ] && [ "$_su_prefix" != "/" ]; do
+        _su_prefix=${_su_prefix%/}
+    done
+    _su_home=$(oxr_canonical_dir "$HOME")
+    while [ "${_su_home%/}" != "$_su_home" ] && [ "$_su_home" != "/" ]; do
+        _su_home=${_su_home%/}
+    done
+    if [ -z "$_su_home" ] || [ "$_su_home" = "/" ]; then
+        oxr_error "Не удалось определить домашний каталог; удаление отменено."
+        return 1
+    fi
+
     case "$_su_prefix" in
-        ''|'/'|"$HOME"|"$HOME/")
-            oxr_warn "Небезопасный prefix для удаления: '${_su_prefix}'."
+        ''|'/'|"$_su_home"|*'/../'*|*/..|*'/./'*|*/.|*'//'*)
+            oxr_error "Небезопасный prefix для удаления: '${_su_prefix}'."
             return 1
             ;;
     esac
+    for _su_system in /usr /bin /sbin /lib /lib64 /lib32 /etc /var /boot \
+        /dev /proc /sys /run /opt /srv /root
+    do
+        case "$_su_prefix" in
+            "$_su_system"|"$_su_system"/*)
+                oxr_error "Отказываюсь удалять движок из системного каталога: $_su_prefix"
+                oxr_error "Удалите его вручную, если он действительно установлен туда."
+                return 1
+                ;;
+        esac
+    done
+    if ! oxr_path_under "$_su_prefix" "$_su_home"; then
+        oxr_error "Автоматическое удаление разрешено только для prefix внутри $_su_home."
+        oxr_error "Текущий prefix: $_su_prefix"
+        return 1
+    fi
+    for _su_base in "$_su_home/.local" "$_su_home/.local/opt" "$_su_home/.local/share" \
+        "$_su_home/.local/state" "$_su_home/.local/bin" "$_su_home/.config" "$_su_home/.cache"
+    do
+        if [ "$_su_prefix" = "$_su_base" ]; then
+            oxr_error "Отказываюсь удалять стандартный пользовательский каталог: $_su_prefix"
+            return 1
+        fi
+    done
 
-    if [ -n "$_su_build" ] && [ -f "$_su_build/install_manifest.txt" ]; then
-        oxr_info "Удаляю установленный движок через CMake uninstall..."
-        if oxr_run_quiet cmake --build "$_su_build" --target uninstall; then
-            if [ "${DRY_RUN:-0}" != "1" ]; then
-                find "$_su_prefix" -depth -type d -empty -delete 2>/dev/null || true
-            fi
-            return 0
-        fi
-        oxr_warn "CMake uninstall не сработал; удаляю файлы из install_manifest.txt."
-        while IFS= read -r _su_file; do
-            [ -n "$_su_file" ] || continue
-            case "$_su_file" in
-                "$_su_prefix"/*)
-                    if [ -L "$_su_file" ] || [ -f "$_su_file" ]; then
-                        oxr_remove_file "$_su_file" || return 1
-                    fi
-                    ;;
-                *) oxr_debug "Пропускаю путь вне prefix: $_su_file" ;;
-            esac
-        done < "$_su_build/install_manifest.txt"
-        if [ "${DRY_RUN:-0}" != "1" ]; then
-            find "$_su_prefix" -depth -type d -empty -delete 2>/dev/null || true
-        fi
-        return 0
+    if [ -z "$_su_build" ]; then
+        oxr_error "Неизвестен каталог сборки движка; удаление отменено."
+        return 1
+    fi
+    _su_build=$(oxr_abs_path "$_su_build")
+    _su_manifest="$_su_build/install_manifest.txt"
+    if [ ! -f "$_su_manifest" ]; then
+        oxr_error "Не найден install_manifest.txt: $_su_manifest"
+        oxr_error "Удалите движок вручную: rm -rf '$_su_prefix' (только если он создан setup)."
+        return 1
     fi
 
-    oxr_warn "Не найден install_manifest.txt для source-сборки."
-    oxr_warn "Удалите движок вручную: rm -rf '$_su_prefix' (только если он создан setup)."
-    return 1
+    oxr_info "Удаляю файлы движка по install_manifest.txt..."
+    _su_seen=0
+    _su_failed=0
+    while IFS= read -r _su_file; do
+        [ -n "$_su_file" ] || continue
+        _su_seen=$((_su_seen + 1))
+        case "$_su_file" in
+            /*) ;;
+            *)
+                oxr_warn "Пропускаю относительный путь в манифесте: $_su_file"
+                _su_failed=1
+                continue
+                ;;
+        esac
+        case "$_su_file" in
+            *'/../'*|*/..|*'/./'*|*/.|*'//'*)
+                oxr_warn "Пропускаю подозрительный путь в манифесте: $_su_file"
+                _su_failed=1
+                continue
+                ;;
+        esac
+        if ! oxr_path_under "$_su_file" "$_su_prefix"; then
+            oxr_warn "Пропускаю путь вне prefix: $_su_file"
+            _su_failed=1
+            continue
+        fi
+        if [ -d "$_su_file" ] && [ ! -L "$_su_file" ]; then
+            oxr_debug "Пропускаю каталог из манифеста: $_su_file"
+            continue
+        fi
+        oxr_remove_file "$_su_file" || {
+            oxr_warn "Не удалось удалить: $_su_file"
+            _su_failed=1
+        }
+    done < "$_su_manifest"
+
+    if [ "$_su_seen" -eq 0 ]; then
+        oxr_error "Манифест установки пуст: $_su_manifest"
+        return 1
+    fi
+    if [ "${DRY_RUN:-0}" != "1" ]; then
+        find "$_su_prefix" -depth -type d -empty -exec rmdir -- {} \; \
+            2>/dev/null || true
+    fi
+    [ "$_su_failed" -eq 0 ] || return 1
+    return 0
 }

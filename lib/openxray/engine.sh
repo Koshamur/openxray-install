@@ -401,6 +401,7 @@ engine_install() {
     fi
 
     if [ "${REINSTALL_ENGINE:-0}" != "1" ] && \
+       [ "${BUILD_FROM_SOURCE:-0}" != "1" ] && \
        [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ]; then
         oxr_info "Пакет движка уже установлен; перезагрузите систему: $ENGINE_BIN"
         return 0
