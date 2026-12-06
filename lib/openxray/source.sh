@@ -277,6 +277,7 @@ source_install() {
         ENGINE_BUILD_DIR=$OPENXRAY_BUILD_DIR
         ENGINE_SOURCE_DIR=$OPENXRAY_SOURCE_DIR
         ENGINE_INSTALLED_BY_US=1
+        ENGINE_REBOOT_REQUIRED=0
         ENGINE_UNINSTALL_HINT="cmake --build '$OPENXRAY_BUILD_DIR' --target uninstall"
         return 0
     fi
@@ -296,6 +297,7 @@ source_install() {
     ENGINE_BUILD_DIR=$OPENXRAY_BUILD_DIR
     ENGINE_SOURCE_DIR=$OPENXRAY_SOURCE_DIR
     ENGINE_INSTALLED_BY_US=1
+    ENGINE_REBOOT_REQUIRED=0
     ENGINE_UNINSTALL_HINT="cmake --build '$OPENXRAY_BUILD_DIR' --target uninstall"
 
     if [ -z "$ENGINE_DATA_DIR" ] || [ ! -r "$ENGINE_DATA_DIR/fsgame.ltx" ]; then

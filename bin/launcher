@@ -284,7 +284,11 @@ lx_check_engine() {
 }
 
 lx_select_game() {
-    _lxsg_default=$GAME
+    if [ "$GAME" = "cs" ]; then
+        _lxsg_default=2
+    else
+        _lxsg_default=1
+    fi
     lx_say "Какую игру запускать?"
     lx_say "  1 - S.T.A.L.K.E.R. Call of Pripyat"
     lx_say "  2 - S.T.A.L.K.E.R. Clear Sky"
@@ -294,16 +298,14 @@ lx_select_game() {
             _lxsg_answer=''
             printf '\n'
         fi
-        case "$_lxsg_answer" in
-            '') _lxsg_answer=$_lxsg_default ;;
-            1) _lxsg_answer='cop' ;;
-            2) _lxsg_answer='cs' ;;
+        case "${_lxsg_answer:-$_lxsg_default}" in
+            1) GAME='cop' ;;
+            2) GAME='cs' ;;
             *)
                 lx_warn "Введите 1 или 2."
                 continue
                 ;;
         esac
-        GAME=$_lxsg_answer
         return 0
     done
 }
@@ -325,7 +327,7 @@ lx_launch_native() {
     lx_check_resources "$RESOURCE_ROOT" || lx_die "ресурсы игры не готовы. Запустите setup." 4
 
     if ! lx_check_engine "$_lxln_bin"; then
-        lx_die "движок несовместим с этой системой; запуск отменён." 8
+        lx_die "движок не готов к запуску; причина указана выше." 8
     fi
 
     lx_say "Запускаю $GAME_TITLE..."
@@ -345,7 +347,7 @@ lx_launch_native() {
 
 [ -n "$ENGINE_BIN" ] || lx_die "движок не найден. Установите его: setup." 5
 if ! lx_check_engine "$ENGINE_BIN"; then
-    lx_die "движок несовместим с этой системой." 8
+    lx_die "движок не готов к запуску; причина указана выше." 8
 fi
 
 lx_select_game

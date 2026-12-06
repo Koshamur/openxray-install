@@ -186,7 +186,7 @@ resources_pick_language() {
         while IFS= read -r _rpl_try; do
             [ -n "$_rpl_try" ] || continue
             _rpl_found=$(resources_find_language_case "$_rpl_loc" "$_rpl_try") || true
-            if [ -n "$_rpl_found" ]; then
+            if [ -n "$_rpl_found" ] && resources_has_db_archives "$_rpl_found"; then
                 printf '%s\n' "$_rpl_found"
                 return 0
             fi
@@ -200,7 +200,7 @@ EOF
     while IFS= read -r _rpl_try; do
         [ -n "$_rpl_try" ] || continue
         _rpl_found=$(resources_find_language_case "$_rpl_loc" "$_rpl_try") || true
-        if [ -n "$_rpl_found" ]; then
+        if [ -n "$_rpl_found" ] && resources_has_db_archives "$_rpl_found"; then
             printf '%s\n' "$_rpl_found"
             return 0
         fi
@@ -687,6 +687,7 @@ resources_fill_localization() {
     _rfl_dst=$2
     _rfl_added=0
     _rfl_present=0
+    _rfl_failed=0
 
     for _rfl_file in "$_rfl_lang"/*; do
         [ -f "$_rfl_file" ] || continue
@@ -696,10 +697,12 @@ resources_fill_localization() {
         case $? in
             0) _rfl_added=$((_rfl_added + 1)) ;;
             2) _rfl_present=$((_rfl_present + 1)) ;;
+            *) _rfl_failed=1 ;;
         esac
     done
 
     oxr_debug "localization: добавлено $_rfl_added, уже было $_rfl_present"
+    [ "$_rfl_failed" = "0" ] || return 1
     if [ "${DRY_RUN:-0}" = "1" ]; then
         # The destination was not created; success means "would be added".
         [ $((_rfl_added + _rfl_present)) -gt 0 ]
@@ -802,7 +805,7 @@ resources_install_localization() {
     fi
 
     if ! resources_fill_localization "$_ril_lang" "$_ril_dst"; then
-        oxr_error "localization: в $_ril_lang не найдено .db-файлов для подключения."
+        oxr_error "localization: не удалось подключить .db-архивы из $_ril_lang."
         return 1
     fi
     oxr_ok "localization: архивы подключены в $_ril_dst"
@@ -1101,11 +1104,15 @@ resources_cleanup_records() {
                 oxr_rmdir_if_empty "$_rcr_path" || _rcl_failed=1
             fi
         elif [ -L "$_rcr_path" ]; then
-            oxr_remove_file "$_rcr_path" || _rcl_failed=1
+            if ! oxr_remove_file "$_rcr_path"; then
+                _rcl_failed=1
+                # Keep the record so a retry can remove the link.
+                continue
+            fi
         elif [ -e "$_rcr_path" ]; then
             oxr_warn "Не удаляю реальный объект (не ссылку): $_rcr_path"
         fi
-        state_del_value "$_rcr_key" "$_rcr_path"
+        state_del_value "$_rcr_key" "$_rcr_path" || _rcl_failed=1
     done < "$_rcr_file"
     rm -f -- "$_rcr_file" 2>/dev/null || true
 }

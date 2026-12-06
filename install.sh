@@ -133,6 +133,7 @@ do_uninstall() {
     fi
 
     info "Удаляю инструменты OpenXRay из $TOOLS_DIR..."
+    _du_failed=0
     while IFS= read -r _rel; do
         [ -n "$_rel" ] || continue
         case "$_rel" in
@@ -141,13 +142,24 @@ do_uninstall() {
         esac
         _file="$TOOLS_DIR/$_rel"
         if [ -L "$_file" ] || [ -f "$_file" ]; then
-            run rm -f -- "$_file" || warn "не удалось удалить $_file"
+            if ! run rm -f -- "$_file"; then
+                warn "не удалось удалить $_file"
+                _du_failed=1
+            fi
         elif [ -d "$_file" ]; then
             warn "пропускаю каталог из манифеста: $_file"
         fi
     done < "$MANIFEST"
 
-    run rm -f -- "$MANIFEST" || warn "не удалось удалить манифест $MANIFEST"
+    if [ "$_du_failed" = "1" ]; then
+        printf '%s\n' "error: не все файлы удалены; манифест сохранён для повторной попытки." >&2
+        return 1
+    fi
+
+    run rm -f -- "$MANIFEST" || {
+        warn "не удалось удалить манифест $MANIFEST"
+        return 1
+    }
 
     for _rel in \
         share/openxray/lib/openxray/providers \
@@ -168,7 +180,7 @@ do_uninstall() {
 
 if [ "$UNINSTALL" = "1" ]; then
     do_uninstall
-    exit 0
+    exit $?
 fi
 
 # ---------------------------------------------------------------------------

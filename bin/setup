@@ -233,8 +233,17 @@ setup_load_state() {
     state_exists || return 0
 
     _sls_game=$(state_get game '')
-    if [ "$GAME_EXPLICIT" = "0" ] && [ -n "$_sls_game" ]; then
-        GAME=$_sls_game
+    if [ -n "$_sls_game" ]; then
+        if [ "$MODE" = "uninstall" ]; then
+            # Uninstall must use the game that was actually installed; an
+            # explicit --game must not orphan links of the recorded game.
+            if [ "$GAME_EXPLICIT" = "1" ] && [ "$GAME" != "$_sls_game" ]; then
+                oxr_warn "При удалении использую игру из состояния установки: $_sls_game."
+            fi
+            GAME=$_sls_game
+        elif [ "$GAME_EXPLICIT" = "0" ]; then
+            GAME=$_sls_game
+        fi
     fi
 
     _sls_bin=$(state_get engine_bin '')
@@ -406,8 +415,11 @@ setup_uninstall() {
     RESOURCE_TARGET=$(setup_target_root)
 
     oxr_info "Убираю управляемые ссылки на ресурсы (сами данные игры не трогаю)..."
-    resources_cleanup_links "$RESOURCE_TARGET" || \
-        oxr_warn "Не все ссылки удалось удалить; проверьте вывод выше."
+    if ! resources_cleanup_links "$RESOURCE_TARGET"; then
+        oxr_error "Не удалось удалить управляемые ссылки; состояние установки сохранено."
+        oxr_error "Исправьте права на каталог ресурсов и повторите: setup --uninstall"
+        return 1
+    fi
 
     _su_engine_removed=0
     _su_engine_failed=0
@@ -415,6 +427,9 @@ setup_uninstall() {
         oxr_info "Удаляю движок (способ: ${ENGINE_INSTALL_METHOD:-unknown})..."
         if engine_uninstall; then
             _su_engine_removed=1
+            # A retry after a later cleanup failure must not try to remove the
+            # already uninstalled engine again.
+            state_set engine_installed_by_us 0
         else
             _su_engine_failed=1
             oxr_warn "Не удалось удалить движок автоматически."
@@ -430,10 +445,14 @@ setup_uninstall() {
     fi
 
     oxr_info "Удаляю ярлык, .desktop, иконку и конфиг..."
-    integration_uninstall
+    _su_integration_failed=0
+    if ! integration_uninstall; then
+        _su_integration_failed=1
+        oxr_error "Не удалось удалить ярлык, иконку или конфиг."
+    fi
 
-    if [ "$_su_engine_failed" = "1" ]; then
-        oxr_error "Удаление движка не завершено; состояние установки сохранено."
+    if [ "$_su_engine_failed" = "1" ] || [ "$_su_integration_failed" = "1" ]; then
+        oxr_error "Удаление не завершено; состояние установки сохранено."
         oxr_error "Исправьте ошибку выше и повторите: setup --uninstall"
         return 1
     fi

@@ -527,6 +527,11 @@ oxr_lock_acquire() {
     [ "${DRY_RUN:-0}" = "1" ] && return 0
     OXR_LOCK_DIR="$OXR_STATE_DIR/lock"
     if ! mkdir -- "$OXR_LOCK_DIR" 2>/dev/null; then
+        if [ ! -d "$OXR_LOCK_DIR" ]; then
+            oxr_error "Не удалось создать каталог блокировки: $OXR_LOCK_DIR"
+            oxr_error "Проверьте права на $OXR_STATE_DIR."
+            exit "$EX_PERMISSION"
+        fi
         _oxr_lock_pid=''
         [ -f "$OXR_LOCK_DIR/pid" ] && _oxr_lock_pid=$(cat "$OXR_LOCK_DIR/pid" 2>/dev/null || true)
         oxr_die "Другой экземпляр setup уже работает${_oxr_lock_pid:+ (pid $_oxr_lock_pid)}. Удалите $OXR_LOCK_DIR, если это не так." "$EX_ERROR"

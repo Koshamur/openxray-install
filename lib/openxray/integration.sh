@@ -171,6 +171,7 @@ integration_uninstall() {
     _iun_cfg=$(oxr_config_path)
     _iun_bin_home=$XDG_BIN_HOME
     _iun_data_home=$XDG_DATA_HOME
+    _iun_failed=0
     [ -n "${OXR_TMP_DIR:-}" ] || oxr_tmp_init
 
     state_get_all integration_file > "$OXR_TMP_DIR/integration.$$" 2>/dev/null || true
@@ -187,15 +188,23 @@ integration_uninstall() {
             esac
             if [ -d "$_iun_file" ] && [ ! -L "$_iun_file" ]; then
                 oxr_warn "Не удаляю каталог: $_iun_file"
+                state_del_value integration_file "$_iun_file" || _iun_failed=1
                 continue
             fi
-            oxr_remove_file "$_iun_file" || true
+            if ! oxr_remove_file "$_iun_file"; then
+                _iun_failed=1
+                # Keep the record so a retry can remove the file.
+                continue
+            fi
+            state_del_value integration_file "$_iun_file" || _iun_failed=1
         done < "$OXR_TMP_DIR/integration.$$"
         rm -f -- "$OXR_TMP_DIR/integration.$$" 2>/dev/null || true
     fi
 
-    oxr_remove_file "$_iun_cfg" 2>/dev/null || true
-    state_del integration_file
+    oxr_remove_file "$_iun_cfg" 2>/dev/null || _iun_failed=1
+    if [ "$_iun_failed" = "0" ]; then
+        state_del integration_file
+    fi
     integration_update_caches
-    return 0
+    return "$_iun_failed"
 }

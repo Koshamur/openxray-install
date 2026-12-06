@@ -403,8 +403,20 @@ engine_install() {
     if [ "${REINSTALL_ENGINE:-0}" != "1" ] && \
        [ "${BUILD_FROM_SOURCE:-0}" != "1" ] && \
        [ "${ENGINE_REBOOT_REQUIRED:-0}" = "1" ]; then
-        oxr_info "Пакет движка уже установлен; перезагрузите систему: $ENGINE_BIN"
-        return 0
+        if [ -n "${ENGINE_BIN:-}" ] && [ -x "$ENGINE_BIN" ]; then
+            # The reboot already happened: re-register the engine so the
+            # pending flag is cleared and its ABI is checked again.
+            if engine_set_from_binary "$ENGINE_BIN" \
+                "${ENGINE_INSTALL_METHOD:-package}" \
+                "${ENGINE_PACKAGE:-}" "${ENGINE_INSTALLED_BY_US:-1}"; then
+                oxr_info "Движок доступен после перезагрузки: $ENGINE_BIN"
+                return 0
+            fi
+            oxr_warn "Не удалось проверить движок после перезагрузки; повторяю установку."
+        else
+            oxr_info "Пакет движка уже установлен; перезагрузите систему: ${ENGINE_BIN:-/usr/bin/xr_3da}"
+            return 0
+        fi
     fi
 
     if [ "${REINSTALL_ENGINE:-0}" != "1" ] && \
